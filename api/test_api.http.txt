@@ -1,0 +1,35 @@
+### Job 1
+POST http://127.0.0.1:5000/jobs
+Content-Type: application/json
+
+{
+    "company": "TCS",
+    "role": "Java Developer",
+    "status": "PHONE_SCREEN",
+    "user_id": 1,
+    "notes": "HR phone screening completed"
+}
+
+### Job 2
+POST http://127.0.0.1:5000/jobs
+Content-Type: application/json
+
+{
+    "company": "Infosys",
+    "role": "Python Developer",
+    "status": "INTERVIEW",
+    "user_id": 1,
+    "notes": "Technical interview scheduled"
+}
+
+### Job 3
+POST http://127.0.0.1:5000/jobs
+Content-Type: application/json
+
+{
+    "company": "Wipro",
+    "role": "Frontend Developer",
+    "status": "OFFER",
+    "user_id": 1,
+    "notes": "Offer received"
+}
