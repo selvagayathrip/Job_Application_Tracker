@@ -1,38 +1,55 @@
+﻿from models.job import JobApplication, ApplicationStatus
+from extensions import db
 
-from models.job import Job
-from api.app import db
 
-
-def add_job(company_name, job_role, status, applied_date):
-
-    new_job = Job(
-        company_name=company_name,
-        job_role=job_role,
-        status=status,
-        applied_date=applied_date
+def add_job(company, role, status, user_id, applied_date=None, notes=None):
+    new_job = JobApplication(
+        company=company,
+        role=role,
+        status=ApplicationStatus(status),
+        user_id=user_id,
+        applied_date=applied_date,
+        notes=notes
     )
-
     db.session.add(new_job)
     db.session.commit()
-
     return new_job
 
 
 def get_all_jobs():
-    return Job.query.all()
+    return JobApplication.query.all()
+
+
+def get_jobs_by_status(status):
+    return JobApplication.query.filter_by(
+        status=ApplicationStatus(status)
+    ).all()
 
 
 def get_job_by_id(job_id):
-    return Job.query.get(job_id)
+    return db.session.get(JobApplication, job_id)
+
+
+def update_job(job_id, company=None, role=None, status=None, notes=None):
+    job = db.session.get(JobApplication, job_id)
+    if job:
+        if company is not None:
+            job.company = company
+        if role is not None:
+            job.role = role
+        if status is not None:
+            job.status = ApplicationStatus(status)
+        if notes is not None:
+            job.notes = notes
+        db.session.commit()
+        return job
+    return None
 
 
 def delete_job(job_id):
-
-    job = Job.query.get(job_id)
-
+    job = db.session.get(JobApplication, job_id)
     if job:
         db.session.delete(job)
         db.session.commit()
         return True
-
     return False

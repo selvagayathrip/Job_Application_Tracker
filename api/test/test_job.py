@@ -1,5 +1,5 @@
 
-from app import app
+from api.app import app
 from extensions import db
 from models.job import User, JobApplication
 from services.job_services import (
