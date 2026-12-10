@@ -1,3 +1,5 @@
+from utils.error_handler import error_response
+from marshmallow import ValidationError
 import logging
 from flask import Flask
 from extensions import db
@@ -24,6 +26,41 @@ with app.app_context():
 @app.route('/')
 def home():
     return "Job Application Tracker API is Running!"
+@app.errorhandler(400)
+def handle_bad_request(error):
+    return error_response(
+        "Bad Request",
+        str(error.description),
+        400
+    )
+
+
+@app.errorhandler(404)
+def handle_not_found(error):
+    return error_response(
+        "Not Found",
+        "The requested resource was not found",
+        404
+    )
+
+
+@app.errorhandler(500)
+def handle_internal_error(error):
+    app.logger.exception("Internal Server Error: %s", error)
+    return error_response(
+        "Internal Server Error",
+        "Something went wrong on the server",
+        500
+    )
+
+
+@app.errorhandler(ValidationError)
+def handle_validation_error(error):
+    return error_response(
+        "Validation Failed",
+        error.messages,
+        400
+    )
 
 
 if __name__ == '__main__':

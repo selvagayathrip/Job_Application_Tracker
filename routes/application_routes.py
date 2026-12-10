@@ -1,11 +1,15 @@
 
 from flask import Blueprint, request, jsonify
+from marshmallow import ValidationError
 
 from services.application_service import ApplicationService
 from exceptions.application_exceptions import (
     ApplicationNotFound,
     DuplicateApplication
 )
+from schemas.application_schema import ApplicationSchema
+from utils.error_handler import error_response
+
 
 application_bp = Blueprint(
     "applications",
@@ -33,14 +37,31 @@ def application_to_dict(application):
 @application_bp.route("/", methods=["POST"])
 def create_application():
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+            return error_response(
+                "Bad Request",
+                "Request body must be a valid JSON object",
+                400
+            )
+
+        schema = ApplicationSchema()
+        data = schema.load(data)
 
         application = ApplicationService.create_application(data)
 
         return jsonify(application_to_dict(application)), 201
 
+    except ValidationError as e:
+        return error_response(
+            "Validation Failed", e.messages, 400
+        )
+
     except DuplicateApplication as e:
-        return jsonify({"error": str(e)}), 409
+        return error_response(
+            "Duplicate Application", str(e), 409
+        )
 
 
 # GET ALL
@@ -70,14 +91,26 @@ def get_application(application_id):
         return jsonify(application_to_dict(application)), 200
 
     except ApplicationNotFound as e:
-        return jsonify({"error": str(e)}), 404
+        return error_response(
+            "Not Found", str(e), 404
+        )
 
 
 # UPDATE
 @application_bp.route("/<int:application_id>", methods=["PUT"])
 def update_application(application_id):
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+            return error_response(
+                "Bad Request",
+                "Request body must be a valid JSON object",
+                400
+            )
+
+        schema = ApplicationSchema()
+        data = schema.load(data, partial=True)
 
         application = ApplicationService.update_application(
             application_id, data
@@ -85,11 +118,20 @@ def update_application(application_id):
 
         return jsonify(application_to_dict(application)), 200
 
+    except ValidationError as e:
+        return error_response(
+            "Validation Failed", e.messages, 400
+        )
+
     except ApplicationNotFound as e:
-        return jsonify({"error": str(e)}), 404
+        return error_response(
+            "Not Found", str(e), 404
+        )
 
     except DuplicateApplication as e:
-        return jsonify({"error": str(e)}), 409
+        return error_response(
+            "Duplicate Application", str(e), 409
+        )
 
 
 # DELETE
@@ -103,4 +145,6 @@ def delete_application(application_id):
         }), 200
 
     except ApplicationNotFound as e:
-        return jsonify({"error": str(e)}), 404
+        return error_response(
+            "Not Found", str(e), 404
+        )
