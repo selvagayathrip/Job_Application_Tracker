@@ -1,4 +1,5 @@
-
+import os
+from flask import current_app
 import logging
 from extensions import db
 from models.job import JobApplication, ApplicationStatus
@@ -116,7 +117,7 @@ class ApplicationService:
 
         return application
 
-    # DELETE
+        # DELETE
     @staticmethod
     def delete_application(application_id):
 
@@ -124,6 +125,19 @@ class ApplicationService:
             application_id
         )
 
+        # Delete resume file
+        if application.resume_path:
+
+            file_path = os.path.join(
+                current_app.config["UPLOAD_FOLDER"],
+                application.resume_path
+            )
+
+            if os.path.exists(file_path):
+                os.remove(file_path)
+                logger.info("Resume file deleted: %s", file_path)
+
+        # Delete application from database
         db.session.delete(application)
         db.session.commit()
 

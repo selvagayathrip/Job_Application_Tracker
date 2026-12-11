@@ -1,31 +1,59 @@
-from utils.error_handler import error_response
-from marshmallow import ValidationError
+
+import os
 import logging
+
 from flask import Flask
+from marshmallow import ValidationError
+
 from extensions import db
+from utils.error_handler import error_response
+
 from routes.application_routes import application_bp
+from routes.resume_routes import resume_bp
+
+from models.job import Job
+
 
 app = Flask(__name__)
+
+# Upload configuration
+app.config["UPLOAD_FOLDER"] = os.path.join(
+    os.getcwd(), "uploads"
+)
+
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
+
+# Database configuration
+app.config["SQLALCHEMY_DATABASE_URI"] = (
+    "postgresql://postgres:gayathri@localhost:5432/job_tracker_db"
+)
+
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+# Logging configuration
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 
-app.config['SQLALCHEMY_DATABASE_URI'] = (
-    "postgresql://postgres:gayathri@localhost:5432/job_tracker_db"
-)
-
-app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-
+# Initialize database
 db.init_app(app)
+
+# Register blueprints (only once)
 app.register_blueprint(application_bp)
-from models.job import Job
+app.register_blueprint(resume_bp)
+
+# Create database tables
 with app.app_context():
     db.create_all()
+
 
 @app.route('/')
 def home():
     return "Job Application Tracker API is Running!"
+
+
+# Error handlers
 @app.errorhandler(400)
 def handle_bad_request(error):
     return error_response(

@@ -43,6 +43,9 @@ class JobApplication(db.Model):
     applied_date = db.Column(db.Date, default=date.today)
     notes = db.Column(db.Text)
 
+    # Resume file path
+    resume_path = db.Column(db.String(255), nullable=True)
+
     user_id = db.Column(
         db.Integer,
         db.ForeignKey("users.id"),
@@ -51,6 +54,7 @@ class JobApplication(db.Model):
 
     def __repr__(self):
         return f"<JobApplication {self.company}>"
+
 
 class Job(db.Model):
     id = db.Column(db.Integer, primary_key=True)
