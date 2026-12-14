@@ -2,7 +2,6 @@
 from models.job import JobApplication, ApplicationStatus
 from extensions import db
 
-
 # Add a new job application
 def add_job(company, role, status, user_id, applied_date=None, notes=None):
     new_job = JobApplication(

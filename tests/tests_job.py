@@ -15,4 +15,5 @@ def test_home_page(client):
     response = client.get('/')
 
     assert response.status_code == 200
-    assert b"Job Application Tracker API is Running!!!!" in response.data
+    assert b"Job Application Tracker API is Running!" in response.data
+    

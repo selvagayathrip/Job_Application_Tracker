@@ -1,11 +1,10 @@
-
 from datetime import date
 from enum import Enum
 from extensions import db
 class ApplicationStatus(Enum):
     APPLIED = "APPLIED"
     PHONE_SCREEN = "PHONE_SCREEN"
-    INTERVIEW = "INTERVIEW"
+    INTERVIEW = "INTERVIEW"12
     OFFER = "OFFER"
     REJECTED = "REJECTED"
 class User(db.Model):
