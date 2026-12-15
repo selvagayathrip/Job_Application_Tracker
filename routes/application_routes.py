@@ -1,5 +1,6 @@
 
 from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required, get_jwt_identity
 from marshmallow import ValidationError
 
 from services.application_service import ApplicationService
@@ -14,7 +15,7 @@ from utils.error_handler import error_response
 application_bp = Blueprint(
     "applications",
     __name__,
-    url_prefix="/applications"
+    url_prefix="/api/applications"
 )
 
 
@@ -35,7 +36,10 @@ def application_to_dict(application):
 
 # CREATE
 @application_bp.route("/", methods=["POST"])
+@jwt_required()
 def create_application():
+    user_id = int(get_jwt_identity())
+
     try:
         data = request.get_json(silent=True)
 
@@ -48,6 +52,7 @@ def create_application():
 
         schema = ApplicationSchema()
         data = schema.load(data)
+        data["user_id"] = user_id
 
         application = ApplicationService.create_application(data)
 
@@ -66,8 +71,9 @@ def create_application():
 
 # GET ALL
 @application_bp.route("/", methods=["GET"])
+@jwt_required()
 def list_applications():
-    user_id = request.args.get("user_id", type=int)
+    user_id = int(get_jwt_identity())
     status = request.args.get("status")
 
     applications = ApplicationService.list_applications(
@@ -82,10 +88,13 @@ def list_applications():
 
 # GET BY ID
 @application_bp.route("/<int:application_id>", methods=["GET"])
+@jwt_required()
 def get_application(application_id):
     try:
+        user_id = int(get_jwt_identity())
+
         application = ApplicationService.get_application(
-            application_id
+            application_id, user_id
         )
 
         return jsonify(application_to_dict(application)), 200
@@ -98,8 +107,11 @@ def get_application(application_id):
 
 # UPDATE
 @application_bp.route("/<int:application_id>", methods=["PUT"])
+@jwt_required()
 def update_application(application_id):
     try:
+        user_id = int(get_jwt_identity())
+
         data = request.get_json(silent=True)
 
         if not isinstance(data, dict):
@@ -113,7 +125,7 @@ def update_application(application_id):
         data = schema.load(data, partial=True)
 
         application = ApplicationService.update_application(
-            application_id, data
+            application_id, data, user_id
         )
 
         return jsonify(application_to_dict(application)), 200
@@ -136,9 +148,14 @@ def update_application(application_id):
 
 # DELETE
 @application_bp.route("/<int:application_id>", methods=["DELETE"])
+@jwt_required()
 def delete_application(application_id):
     try:
-        ApplicationService.delete_application(application_id)
+        user_id = int(get_jwt_identity())
+
+        ApplicationService.delete_application(
+            application_id, user_id
+        )
 
         return jsonify({
             "message": "Application deleted successfully"

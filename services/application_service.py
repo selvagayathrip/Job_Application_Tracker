@@ -1,6 +1,7 @@
+
 import os
-from flask import current_app
 import logging
+from flask import current_app
 from extensions import db
 from models.job import JobApplication, ApplicationStatus
 from exceptions.application_exceptions import (
@@ -54,16 +55,20 @@ class ApplicationService:
 
         return application
 
-    # GET
+    # GET BY ID
     @staticmethod
-    def get_application(application_id):
+    def get_application(application_id, user_id=None):
 
         application = db.session.get(
             JobApplication, application_id
         )
 
         if application is None:
-            logger.warning("Application not found: %s", application_id)
+            raise ApplicationNotFound(
+                f"Application {application_id} not found"
+            )
+
+        if user_id is not None and application.user_id != user_id:
             raise ApplicationNotFound(
                 f"Application {application_id} not found"
             )
@@ -72,10 +77,10 @@ class ApplicationService:
 
     # UPDATE
     @staticmethod
-    def update_application(application_id, data):
+    def update_application(application_id, data, user_id=None):
 
         application = ApplicationService.get_application(
-            application_id
+            application_id, user_id
         )
 
         company = data.get("company", application.company)
@@ -89,10 +94,9 @@ class ApplicationService:
         ).first()
 
         if existing:
-            logger.warning("Duplicate application detected during update")
             raise DuplicateApplication(
                 f"{company} - {role} already exists"
-                  )
+            )
 
         allowed_fields = [
             "company",
@@ -117,15 +121,14 @@ class ApplicationService:
 
         return application
 
-        # DELETE
+    # DELETE
     @staticmethod
-    def delete_application(application_id):
+    def delete_application(application_id, user_id=None):
 
         application = ApplicationService.get_application(
-            application_id
+            application_id, user_id
         )
 
-        # Delete resume file
         if application.resume_path:
 
             file_path = os.path.join(
@@ -137,7 +140,6 @@ class ApplicationService:
                 os.remove(file_path)
                 logger.info("Resume file deleted: %s", file_path)
 
-        # Delete application from database
         db.session.delete(application)
         db.session.commit()
 
