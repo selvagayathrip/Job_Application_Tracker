@@ -1,7 +1,6 @@
 
-import os
-import logging
-from flask import current_app
+import math
+
 from extensions import db
 from models.job import JobApplication, ApplicationStatus
 from exceptions.application_exceptions import (
@@ -9,76 +8,74 @@ from exceptions.application_exceptions import (
     DuplicateApplication
 )
 
-logger = logging.getLogger(__name__)
-
 
 class ApplicationService:
 
-    # CREATE
     @staticmethod
-    def create_application(data):
+    def _to_status(value):
+        if isinstance(value, ApplicationStatus):
+            return value
 
-        company = data["company"]
-        role = data["role"]
-        user_id = data["user_id"]
+        try:
+            return ApplicationStatus[value.upper()]
+        except (KeyError, AttributeError):
+            raise ValueError(f"Invalid status: {value}")
 
-        existing = JobApplication.query.filter_by(
+    @staticmethod
+    def _check_duplicate(user_id, company, role, exclude_id=None):
+        query = JobApplication.query.filter_by(
+            user_id=user_id,
             company=company,
-            role=role,
-            user_id=user_id
-        ).first()
+            role=role
+        )
 
-        if existing:
-            logger.warning("Duplicate application detected")
-            raise DuplicateApplication(
-                f"{company} - {role} already exists"
+        if exclude_id is not None:
+            query = query.filter(
+                JobApplication.id != exclude_id
             )
 
-        status = data.get("status", "APPLIED")
+        if query.first():
+            raise DuplicateApplication()
 
-        if isinstance(status, str):
-            status = ApplicationStatus(status)
+    @staticmethod
+    def create_application(data):
+        ApplicationService._check_duplicate(
+            data["user_id"],
+            data["company"],
+            data["role"]
+        )
 
         application = JobApplication(
-            company=company,
-            role=role,
-            status=status,
-            applied_date=data.get("applied_date"),
+            company=data["company"],
+            role=data["role"],
+            status=ApplicationService._to_status(
+                data.get("status", "APPLIED")
+            ),
             notes=data.get("notes"),
-            user_id=user_id
+            resume_path=data.get("resume_path"),
+            user_id=data["user_id"]
         )
 
         db.session.add(application)
         db.session.commit()
-
-        logger.info("Application created: %s", application.id)
-
         return application
 
-    # GET BY ID
     @staticmethod
     def get_application(application_id, user_id=None):
+        query = JobApplication.query.filter_by(id=application_id)
 
-        application = db.session.get(
-            JobApplication, application_id
-        )
+        if user_id is not None:
+            query = query.filter_by(user_id=user_id)
+
+        application = query.first()
 
         if application is None:
-            raise ApplicationNotFound(
-                f"Application {application_id} not found"
-            )
-
-        if user_id is not None and application.user_id != user_id:
-            raise ApplicationNotFound(
-                f"Application {application_id} not found"
-            )
+            raise ApplicationNotFound()
 
         return application
 
-    # UPDATE
     @staticmethod
     def update_application(application_id, data, user_id=None):
-
         application = ApplicationService.get_application(
             application_id, user_id
         )
@@ -86,84 +83,80 @@ class ApplicationService:
         company = data.get("company", application.company)
         role = data.get("role", application.role)
 
-        existing = JobApplication.query.filter(
-            JobApplication.company == company,
-            JobApplication.role == role,
-            JobApplication.user_id == application.user_id,
-            JobApplication.id != application_id
-        ).first()
+        ApplicationService._check_duplicate(
+            application.user_id,
+            company,
+            role,
+            exclude_id=application.id
+        )
 
-        if existing:
-            raise DuplicateApplication(
-                f"{company} - {role} already exists"
+        for field in ("company", "role", "notes", "resume_path"):
+            if field in data:
+                setattr(application, field, data[field])
+
+        if "status" in data:
+            application.status = ApplicationService._to_status(
+                data["status"]
             )
 
-        allowed_fields = [
-            "company",
-            "role",
-            "status",
-            "applied_date",
-            "notes"
-        ]
-
-        for field in allowed_fields:
-            if field in data:
-                value = data[field]
-
-                if field == "status" and isinstance(value, str):
-                    value = ApplicationStatus(value)
-
-                setattr(application, field, value)
-
         db.session.commit()
-
-        logger.info("Application updated: %s", application_id)
-
         return application
 
-    # DELETE
     @staticmethod
     def delete_application(application_id, user_id=None):
-
         application = ApplicationService.get_application(
             application_id, user_id
         )
 
-        if application.resume_path:
-
-            file_path = os.path.join(
-                current_app.config["UPLOAD_FOLDER"],
-                application.resume_path
-            )
-
-            if os.path.exists(file_path):
-                os.remove(file_path)
-                logger.info("Resume file deleted: %s", file_path)
-
         db.session.delete(application)
         db.session.commit()
-
-        logger.info("Application deleted: %s", application_id)
-
         return True
 
-    # LIST
     @staticmethod
-    def list_applications(user_id=None, status=None):
-
+    def list_applications(
+        user_id=None, status=None, page=1, per_page=10
+    ):
         query = JobApplication.query
 
         if user_id is not None:
             query = query.filter_by(user_id=user_id)
 
-        if status is not None:
-            if isinstance(status, str):
-                status = ApplicationStatus(status)
+        if status:
+            query = query.filter_by(
+                status=ApplicationService._to_status(status)
+            )
 
-            query = query.filter_by(status=status)
+        total = query.count()
 
-        applications = query.all()
+        applications = (
+            query.order_by(JobApplication.id)
+            .offset((page - 1) * per_page)
+            .limit(per_page)
+            .all()
+        )
 
-        logger.info("Retrieved %s applications", len(applications))
+        total_pages = math.ceil(total / per_page) if total else 0
 
-        return applications
+        return applications, total, total_pages
+
+    @staticmethod
+    def get_application_stats(user_id):
+        stats = {
+            status.name: 0
+            for status in ApplicationStatus
+        }
+
+        results = (
+            db.session.query(
+                JobApplication.status,
+                db.func.count(JobApplication.id)
+            )
+            .filter_by(user_id=user_id)
+            .group_by(JobApplication.status)
+            .all()
+        )
+
+        for status, count in results:
+            stats[status.value] = count
+
+        return stats

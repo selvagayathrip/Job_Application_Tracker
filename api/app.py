@@ -1,7 +1,6 @@
-
 import os
 import logging
-from flask import Flask
+from flask_openapi3 import OpenAPI, Info
 from marshmallow import ValidationError
 from extensions import db, jwt
 from models.job import TokenBlocklist
@@ -9,21 +8,36 @@ from utils.error_handler import error_response
 from routes.application_routes import application_bp
 from routes.resume_routes import resume_bp
 from routes.auth_routes import auth_bp
-
-
 def create_app(test_config=None):
-    app = Flask(__name__)
-
+    info = Info(
+        title="Job Application Tracker API",
+        version="1.0.0",
+        description="API for managing job applications"
+    )
+    jwt_scheme = {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+    }
+    app = OpenAPI(
+        __name__,
+        info=info,
+        doc_prefix="/swagger",
+        security_schemes={"jwt": jwt_scheme}
+    )
+    # APP CONFIGURATION
     app.config["UPLOAD_FOLDER"] = os.path.join(
         os.getcwd(), "uploads"
     )
     app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
-    app.config["SQLALCHEMY_DATABASE_URI"] = (
-        "postgresql://postgres:gayathri@localhost:5432/job_tracker_db"
+    app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
+        "DATABASE_URL",
+        "postgresql://postgres:admin123@localhost:5432/job_tracker_db"
     )
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     app.config["JWT_SECRET_KEY"] = os.environ.get(
-        "JWT_SECRET_KEY", "dev-secret-change-this"
+        "JWT_SECRET_KEY",
+        "dev-secret-change-this"
     )
 
     if test_config:
@@ -34,8 +48,12 @@ def create_app(test_config=None):
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
     )
 
+    # DATABASE SETUP
     db.init_app(app)
+
+    # JWT SETUP
     jwt.init_app(app)
+
     @jwt.token_in_blocklist_loader
     def check_if_token_revoked(jwt_header, jwt_payload):
         jti = jwt_payload["jti"]
@@ -46,18 +64,23 @@ def create_app(test_config=None):
 
         return token is not None
 
-    app.register_blueprint(application_bp)
+    # REGISTER BLUEPRINTS
+    app.register_api(application_bp)
     app.register_blueprint(resume_bp)
     app.register_blueprint(auth_bp)
 
-    @app.route('/')
+    # HOME ROUTE
+    @app.route("/")
     def home():
         return "Job Application Tracker API is Running!"
 
+    # ERROR HANDLERS
     @app.errorhandler(400)
     def handle_bad_request(error):
         return error_response(
-            "Bad Request", str(error.description), 400
+            "Bad Request",
+            str(error.description),
+            400
         )
 
     @app.errorhandler(404)
@@ -70,7 +93,11 @@ def create_app(test_config=None):
 
     @app.errorhandler(500)
     def handle_internal_error(error):
-        app.logger.exception("Internal Server Error: %s", error)
+        app.logger.exception(
+            "Internal Server Error: %s",
+            error
+        )
+
         return error_response(
             "Internal Server Error",
             "Something went wrong on the server",
@@ -80,7 +107,9 @@ def create_app(test_config=None):
     @app.errorhandler(ValidationError)
     def handle_validation_error(error):
         return error_response(
-            "Validation Failed", error.messages, 400
+            "Validation Failed",
+            error.messages,
+            400
         )
 
     return app
@@ -88,5 +117,6 @@ def create_app(test_config=None):
 
 app = create_app()
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     app.run(debug=True)
