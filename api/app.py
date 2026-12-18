@@ -2,8 +2,9 @@ import os
 import logging
 from flask_openapi3 import OpenAPI, Info
 from marshmallow import ValidationError
-from extensions import db, jwt
+from extensions import db, jwt, cache
 from models.job import TokenBlocklist
+from routes.job_search_routes import job_search_bp
 from utils.error_handler import error_response
 from routes.application_routes import application_bp
 from routes.resume_routes import resume_bp
@@ -50,6 +51,12 @@ def create_app(test_config=None):
 
     # DATABASE SETUP
     db.init_app(app)
+    app.config["CACHE_TYPE"] = "RedisCache"
+    app.config["CACHE_REDIS_HOST"] = "localhost"
+    app.config["CACHE_REDIS_PORT"] = 6379
+    app.config["CACHE_REDIS_DB"] = 0
+    app.config["CACHE_DEFAULT_TIMEOUT"] = 1800
+    cache.init_app(app)
 
     # JWT SETUP
     jwt.init_app(app)
@@ -68,6 +75,8 @@ def create_app(test_config=None):
     app.register_api(application_bp)
     app.register_blueprint(resume_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(job_search_bp)
+
 
     # HOME ROUTE
     @app.route("/")
@@ -120,3 +129,4 @@ app = create_app()
 
 if __name__ == "__main__":
     app.run(debug=True)
+
