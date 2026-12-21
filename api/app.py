@@ -1,132 +1,124 @@
 import os
 import logging
+from dotenv import load_dotenv
 from flask_openapi3 import OpenAPI, Info
+from flask_migrate import Migrate
 from marshmallow import ValidationError
-from extensions import db, jwt, cache
+from extensions import db, jwt, cache, mail
 from models.job import TokenBlocklist
-from routes.job_search_routes import job_search_bp
-from utils.error_handler import error_response
+from services.reminder_service import start_scheduler
 from routes.application_routes import application_bp
 from routes.resume_routes import resume_bp
 from routes.auth_routes import auth_bp
+from routes.job_search_routes import job_search_bp
+from routes.email_routes import email_bp
+from utils.error_handler import error_response
+load_dotenv()
 def create_app(test_config=None):
     info = Info(
         title="Job Application Tracker API",
         version="1.0.0",
         description="API for managing job applications"
     )
-    jwt_scheme = {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "JWT"
-    }
     app = OpenAPI(
         __name__,
         info=info,
         doc_prefix="/swagger",
-        security_schemes={"jwt": jwt_scheme}
+        security_schemes={
+            "jwt": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT"
+            }
+        },
+        template_folder=os.path.join(
+            os.path.dirname(os.path.dirname(__file__)),
+            "templates"
+        )
     )
-    # APP CONFIGURATION
-    app.config["UPLOAD_FOLDER"] = os.path.join(
-        os.getcwd(), "uploads"
-    )
+    # App settings
+    app.config["UPLOAD_FOLDER"] = os.path.join(os.getcwd(), "uploads")
     app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
-    app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
+    app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv(
         "DATABASE_URL",
         "postgresql://postgres:admin123@localhost:5432/job_tracker_db"
     )
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-    app.config["JWT_SECRET_KEY"] = os.environ.get(
+    app.config["JWT_SECRET_KEY"] = os.getenv(
         "JWT_SECRET_KEY",
         "dev-secret-change-this"
     )
-
+    # Email settings
+    app.config["MAIL_SERVER"] = os.getenv("MAIL_SERVER", "smtp.gmail.com")
+    app.config["MAIL_PORT"] = int(os.getenv("MAIL_PORT", 587))
+    app.config["MAIL_USE_TLS"] = True
+    app.config["MAIL_USE_SSL"] = False
+    app.config["MAIL_USERNAME"] = os.getenv("MAIL_USERNAME")
+    app.config["MAIL_PASSWORD"] = os.getenv("MAIL_PASSWORD")
+    app.config["MAIL_DEFAULT_SENDER"] = os.getenv("MAIL_USERNAME")
     if test_config:
         app.config.update(test_config)
-
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-    )
-
-    # DATABASE SETUP
+    logging.basicConfig(level=logging.INFO)
+    # Connect database and other extensions
     db.init_app(app)
+    Migrate(
+        app,
+        db,
+        directory=os.path.join(os.path.dirname(__file__), "migrations")
+    )
+    # Redis settings
     app.config["CACHE_TYPE"] = "RedisCache"
     app.config["CACHE_REDIS_HOST"] = "localhost"
     app.config["CACHE_REDIS_PORT"] = 6379
     app.config["CACHE_REDIS_DB"] = 0
     app.config["CACHE_DEFAULT_TIMEOUT"] = 1800
     cache.init_app(app)
-
-    # JWT SETUP
+    mail.init_app(app)
     jwt.init_app(app)
-
+    # Check whether token is blocked
     @jwt.token_in_blocklist_loader
-    def check_if_token_revoked(jwt_header, jwt_payload):
-        jti = jwt_payload["jti"]
-
+    def check_token(jwt_header, jwt_payload):
         token = TokenBlocklist.query.filter_by(
-            jti=jti
+            jti=jwt_payload["jti"]
         ).first()
-
         return token is not None
-
-    # REGISTER BLUEPRINTS
+    # Register API routes
     app.register_api(application_bp)
+    app.register_api(email_bp)
     app.register_blueprint(resume_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(job_search_bp)
-
-
-    # HOME ROUTE
     @app.route("/")
     def home():
         return "Job Application Tracker API is Running!"
-
-    # ERROR HANDLERS
+    # Error handling
     @app.errorhandler(400)
-    def handle_bad_request(error):
-        return error_response(
-            "Bad Request",
-            str(error.description),
-            400
-        )
-
+    def bad_request(error):
+        return error_response("Bad Request", str(error.description), 400)
     @app.errorhandler(404)
-    def handle_not_found(error):
+    def not_found(error):
         return error_response(
             "Not Found",
             "The requested resource was not found",
             404
         )
-
     @app.errorhandler(500)
-    def handle_internal_error(error):
-        app.logger.exception(
-            "Internal Server Error: %s",
-            error
-        )
-
+    def server_error(error):
+        app.logger.exception("Server error: %s", error)
         return error_response(
             "Internal Server Error",
             "Something went wrong on the server",
             500
         )
-
     @app.errorhandler(ValidationError)
-    def handle_validation_error(error):
+    def validation_error(error):
         return error_response(
             "Validation Failed",
             error.messages,
             400
         )
-
     return app
-
-
 app = create_app()
-
-
 if __name__ == "__main__":
-    app.run(debug=True)
-
+    start_scheduler(app)
+    app.run(debug=True, use_reloader=False)

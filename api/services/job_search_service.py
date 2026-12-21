@@ -25,20 +25,18 @@ class JobSearchService:
         response.raise_for_status()
 
         data = response.json()
-
         jobs = []
 
-        for job in data.get("jobs", []):
-
-            suggestion = JobSuggestion(
-                title=job.get("jobTitle"),
-                company=job.get("companyName"),
-                location=job.get("jobGeo"),
-                salary_min=job.get("annualSalaryMin"),
-                salary_max=job.get("annualSalaryMax"),
-                job_url=job.get("url")
+        for item in data.get("jobs", []):
+            job = JobSuggestion(
+                title=item.get("jobTitle"),
+                company=item.get("companyName"),
+                location=item.get("jobGeo"),
+                salary_min=item.get("annualSalaryMin"),
+                salary_max=item.get("annualSalaryMax"),
+                job_url=item.get("url")
             )
 
-            jobs.append(suggestion.to_dict())
+            jobs.append(job.to_dict())
 
         return jobs

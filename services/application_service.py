@@ -1,5 +1,6 @@
 
 import math
+from datetime import datetime, timedelta
 
 from extensions import db
 from models.job import JobApplication, ApplicationStatus
@@ -19,22 +20,22 @@ class ApplicationService:
         try:
             return ApplicationStatus[value.upper()]
         except (KeyError, AttributeError):
-            raise ValueError(f"Invalid status: {value}")
+            raise ValueError("Invalid application status")
 
     @staticmethod
     def _check_duplicate(user_id, company, role, exclude_id=None):
-        query = JobApplication.query.filter_by(
+        application = JobApplication.query.filter_by(
             user_id=user_id,
             company=company,
             role=role
         )
 
-        if exclude_id is not None:
-            query = query.filter(
+        if exclude_id:
+            application = application.filter(
                 JobApplication.id != exclude_id
             )
 
-        if query.first():
+        if application.first():
             raise DuplicateApplication()
 
     @staticmethod
@@ -52,27 +53,31 @@ class ApplicationService:
                 data.get("status", "APPLIED")
             ),
             notes=data.get("notes"),
+            interview_at=data.get("interview_at"),
             resume_path=data.get("resume_path"),
             user_id=data["user_id"]
         )
 
         db.session.add(application)
         db.session.commit()
+
         return application
 
     @staticmethod
     def get_application(application_id, user_id=None):
-        query = JobApplication.query.filter_by(id=application_id)
+        application = JobApplication.query.filter_by(
+            id=application_id
+        )
 
         if user_id is not None:
-            query = query.filter_by(user_id=user_id)
+            application = application.filter_by(user_id=user_id)
 
-        application = query.first()
+        result = application.first()
 
-        if application is None:
+        if result is None:
             raise ApplicationNotFound()
 
-        return application
+        return result
 
     @staticmethod
     def update_application(application_id, data, user_id=None):
@@ -87,17 +92,32 @@ class ApplicationService:
             application.user_id,
             company,
             role,
-            exclude_id=application.id
+            application.id
         )
 
-        for field in ("company", "role", "notes", "resume_path"):
-            if field in data:
-                setattr(application, field, data[field])
+        if "company" in data:
+            application.company = data["company"]
+
+        if "role" in data:
+            application.role = data["role"]
+
+        if "notes" in data:
+            application.notes = data["notes"]
+
+        if "resume_path" in data:
+            application.resume_path = data["resume_path"]
+
+        if "interview_at" in data:
+            application.interview_at = data["interview_at"]
+            application.reminder_sent = False
 
         if "status" in data:
             application.status = ApplicationService._to_status(
                 data["status"]
             )
+
+            if application.status == ApplicationStatus.INTERVIEW:
+                application.reminder_sent = False
 
         db.session.commit()
         return application
@@ -110,12 +130,11 @@ class ApplicationService:
 
         db.session.delete(application)
         db.session.commit()
+
         return True
 
     @staticmethod
-    def list_applications(
-        user_id=None, status=None, page=1, per_page=10
-    ):
+    def list_applications(user_id=None, status=None, page=1, per_page=10):
         query = JobApplication.query
 
         if user_id is not None:
@@ -128,33 +147,44 @@ class ApplicationService:
 
         total = query.count()
 
-        applications = (
-            query.order_by(JobApplication.id)
-            .offset((page - 1) * per_page)
-            .limit(per_page)
-            .all()
-        )
+        applications = query.order_by(
+            JobApplication.id
+        ).offset(
+            (page - 1) * per_page
+        ).limit(per_page).all()
 
-        total_pages = math.ceil(total / per_page) if total else 0
+        total_pages = math.ceil(total / per_page) if total > 0 else 0
 
         return applications, total, total_pages
 
     @staticmethod
-    def get_application_stats(user_id):
-        stats = {
-            status.name: 0
-            for status in ApplicationStatus
-        }
+    def get_recently_updated_applications(user_id):
+        last_week = datetime.utcnow() - timedelta(days=7)
 
-        results = (
-            db.session.query(
-                JobApplication.status,
-                db.func.count(JobApplication.id)
-            )
-            .filter_by(user_id=user_id)
-            .group_by(JobApplication.status)
-            .all()
-        )
+        applications = JobApplication.query.filter(
+            JobApplication.user_id == user_id,
+            JobApplication.updated_at >= last_week
+        ).order_by(
+            JobApplication.updated_at.desc()
+        ).all()
+
+        return applications
+
+    @staticmethod
+    def get_application_stats(user_id):
+        stats = {}
+
+        for status in ApplicationStatus:
+            stats[status.name] = 0
+
+        results = db.session.query(
+            JobApplication.status,
+            db.func.count(JobApplication.id)
+        ).filter_by(
+            user_id=user_id
+        ).group_by(
+            JobApplication.status
+        ).all()
 
         for status, count in results:
             stats[status.value] = count

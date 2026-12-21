@@ -1,4 +1,4 @@
-
+from datetime import datetime
 from flask_openapi3 import APIBlueprint
 from pydantic import BaseModel, Field
 from flask import request, jsonify
@@ -20,6 +20,8 @@ class CreateApplicationBody(BaseModel):
     role: str = Field(..., min_length=1)
     status: str = "APPLIED"
     notes: str | None = None
+    interview_at: datetime | None = None
+
 
 
 # UPDATE REQUEST BODY
@@ -28,6 +30,7 @@ class UpdateApplicationBody(BaseModel):
     role: str | None = None
     status: str | None = None
     notes: str | None = None
+    interview_at: datetime | None = None
 
 
 # PATH PARAMETER MODEL
@@ -51,10 +54,12 @@ def application_to_dict(application):
         "status": application.status.value,
         "applied_date": application.applied_date.isoformat(),
         "notes": application.notes,
-        "user_id": application.user_id
-    }
-
-
+        "interview_at": (
+            application.interview_at.isoformat()
+            if application.interview_at else None
+            ),
+            "user_id": application.user_id
+            }
 # CREATE APPLICATION
 @application_bp.post(
     "/",
@@ -235,3 +240,4 @@ def delete_application(path: ApplicationPath):
 
     except ApplicationNotFound as e:
         return error_response("Not Found", str(e), 404)
+

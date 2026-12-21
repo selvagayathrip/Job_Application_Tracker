@@ -41,6 +41,10 @@ class ApplicationSchema(Schema):
         required=False,
         allow_none=True
     )
+    interview_at = fields.DateTime(
+        required=False,
+        allow_none=True
+        )
 
     notes = fields.String(
         required=False,

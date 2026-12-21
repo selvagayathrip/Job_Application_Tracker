@@ -1,4 +1,3 @@
-
 class JobSuggestion:
 
     def __init__(
@@ -22,7 +21,7 @@ class JobSuggestion:
             "title": self.title,
             "company": self.company,
             "location": self.location,
-            "salary_min": self.salary_min if self.salary_min is not None else "Not disclosed",
-            "salary_max": self.salary_max if self.salary_max is not None else "Not disclosed",
+            "salary_min": self.salary_min or "Not disclosed",
+            "salary_max": self.salary_max or "Not disclosed",
             "job_url": self.job_url
         }

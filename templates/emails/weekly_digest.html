@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Weekly Application Digest</title>
+</head>
+<body style="font-family: Arial, sans-serif; background-color: #f4f4f4; padding: 20px;">
+    <div style="max-width: 600px; margin: auto; background: white; padding: 25px; border-radius: 10px;">
+        <h2 style="color: #2c3e50;">Weekly Job Application Digest</h2>
+        <p>Hello {{ username }},</p>
+        <p>Here is your weekly job application summary.</p>
+        <h3>Applications Updated This Week</h3>
+        {% if applications %}
+            <table style="width: 100%; border-collapse: collapse;">
+                <tr style="background-color: #eeeeee;">
+                    <th style="padding: 10px;">Company</th>
+                    <th style="padding: 10px;">Role</th>
+                    <th style="padding: 10px;">Status</th>
+                </tr>
+                {% for application in applications %}
+                <tr>
+                    <td style="padding: 10px;">{{ application.company }}</td>
+                    <td style="padding: 10px;">{{ application.role }}</td>
+                    <td style="padding: 10px;">{{ application.status }}</td>
+                </tr>
+                {% endfor %}
+            </table>
+        {% else %}
+            <p>No applications were updated this week.</p>
+        {% endif %}
+        <p style="margin-top: 25px;">
+            Keep tracking your job applications!
+        </p>
+        <p>Regards,<br>Job Application Tracker</p>
+    </div>
+</body>
+</html>
