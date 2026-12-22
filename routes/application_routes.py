@@ -1,10 +1,11 @@
 from datetime import datetime
-from flask_openapi3 import APIBlueprint
 from pydantic import BaseModel, Field
-from flask import request, jsonify
+from flask_openapi3 import APIBlueprint, FileStorage
+from flask import request, jsonify, send_file
+import io
+import csv
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from marshmallow import ValidationError
-
 from services.application_service import ApplicationService
 from exceptions.application_exceptions import (
     ApplicationNotFound,
@@ -12,6 +13,8 @@ from exceptions.application_exceptions import (
 )
 from schemas.application_schema import ApplicationSchema
 from utils.error_handler import error_response
+class UploadCSVForm(BaseModel):
+    file: FileStorage = Field(...)
 
 
 # CREATE REQUEST BODY
@@ -101,6 +104,54 @@ def application_stats():
     stats = ApplicationService.get_application_stats(user_id)
 
     return jsonify(stats), 200
+
+# EXPORT APPLICATIONS
+@application_bp.get(
+    "/export",
+    summary="Export Applications as CSV"
+)
+@jwt_required()
+def export_applications():
+    user_id = int(get_jwt_identity())
+    applications, total, total_pages = (
+        ApplicationService.list_applications(
+            user_id=user_id,
+            page=1,
+            per_page=100
+        )
+    )
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        "id",
+        "company",
+        "role",
+        "status",
+        "applied_date",
+        "notes",
+        "interview_at"
+    ])
+
+    for application in applications:
+        writer.writerow([
+            application.id,
+            application.company,
+            application.role,
+            application.status.value,
+            application.applied_date.isoformat(),
+            application.notes or "",
+            application.interview_at.isoformat()
+            if application.interview_at else ""
+        ])
+
+    output.seek(0)
+
+    return send_file(
+        io.BytesIO(output.getvalue().encode("utf-8-sig")),
+        mimetype="text/csv",
+        as_attachment=True,
+        download_name="applications.csv"
+    )
 
 
 # GET ALL APPLICATIONS
@@ -241,3 +292,202 @@ def delete_application(path: ApplicationPath):
     except ApplicationNotFound as e:
         return error_response("Not Found", str(e), 404)
 
+# STORE CSV IMPORT ERROR LOGS
+IMPORT_ERROR_LOGS = {}
+
+
+# IMPORT APPLICATIONS FROM CSV
+
+@application_bp.post(
+    "/import",
+    summary="Import Applications from CSV"
+)
+@jwt_required()
+def import_applications(form: UploadCSVForm):
+
+    user_id = int(get_jwt_identity())
+    file = form.file
+
+    if not file:
+        return jsonify({"error": "CSV file is required"}), 400
+
+    if not file.filename.lower().endswith(".csv"):
+        return jsonify({"error": "Only CSV files are allowed"}), 400
+
+    try:
+        csv_data = file.read().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return jsonify({"error": "Invalid CSV encoding"}), 400
+
+    reader = csv.DictReader(io.StringIO(csv_data))
+
+    required_headers = [
+        "id",
+        "company",
+        "role",
+        "status",
+        "applied_date",
+        "notes",
+        "interview_at"
+    ]
+
+    if not reader.fieldnames or not all(
+        header in reader.fieldnames
+        for header in required_headers
+    ):
+        return jsonify({"error": "Invalid CSV headers"}), 400
+
+    imported_count = 0
+    updated_count = 0
+    errors = []
+    error_rows = []
+
+    valid_statuses = [
+        "APPLIED",
+        "PHONE_SCREEN",
+        "INTERVIEW",
+        "OFFER",
+        "REJECTED"
+    ]
+
+    for row_number, row in enumerate(reader, start=2):
+
+        try:
+            company = (row.get("company") or "").strip()
+            role = (row.get("role") or "").strip()
+            status = (row.get("status") or "").strip().upper()
+            applied_date = (row.get("applied_date") or "").strip()
+            notes = (row.get("notes") or "").strip()
+            application_id = (row.get("id") or "").strip()
+            interview_at = (row.get("interview_at") or "").strip()
+
+            if not company or not role:
+                raise ValueError("Company and role are required")
+
+            if status not in valid_statuses:
+                raise ValueError("Invalid application status")
+
+            parsed_date = datetime.strptime(
+                applied_date, "%Y-%m-%d"
+            ).date()
+
+            parsed_interview = (
+                datetime.fromisoformat(interview_at)
+                if interview_at else None
+            )
+
+            data = {
+                "company": company,
+                "role": role,
+                "status": status,
+                "applied_date": parsed_date,
+                "notes": notes or None,
+                "interview_at": parsed_interview
+            }
+
+            if application_id:
+
+                application_id = int(application_id)
+
+                ApplicationService.update_application(
+                    application_id,
+                    data,
+                    user_id
+                )
+
+                updated_count += 1
+
+            else:
+
+                data["user_id"] = user_id
+
+                ApplicationService.create_application(data)
+
+                imported_count += 1
+
+        except (
+            ValueError,
+            ValidationError,
+            DuplicateApplication,
+            ApplicationNotFound
+        ) as e:
+
+            errors.append({
+                "row": row_number,
+                "error": f"{type(e).__name__}: {str(e)}"
+            })
+
+            error_rows.append({
+                "row": row_number,
+                "company": row.get("company", ""),
+                "role": row.get("role", ""),
+                "error": str(e)
+            })
+
+        except Exception as e:
+
+            errors.append({
+                "row": row_number,
+                "error": f"Import failed: {str(e)}"
+            })
+
+            error_rows.append({
+                "row": row_number,
+                "company": row.get("company", ""),
+                "role": row.get("role", ""),
+                "error": str(e)
+            })
+
+    IMPORT_ERROR_LOGS[user_id] = error_rows
+
+    return jsonify({
+        "message": "CSV import completed",
+        "created_count": imported_count,
+        "updated_count": updated_count,
+        "failed_count": len(errors),
+        "errors": errors,
+        "error_rows": error_rows
+    }), 200
+
+
+# DOWNLOAD CSV IMPORT ERROR LOG
+
+@application_bp.get(
+    "/import/errors",
+    summary="Download CSV Import Error Log"
+)
+@jwt_required()
+def download_import_errors():
+
+    user_id = int(get_jwt_identity())
+
+    error_rows = IMPORT_ERROR_LOGS.get(user_id, [])
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    writer.writerow([
+        "row",
+        "company",
+        "role",
+        "error"
+    ])
+
+    writer.writerows([
+        [
+            item["row"],
+            item["company"],
+            item["role"],
+            item["error"]
+        ]
+        for item in error_rows
+    ])
+
+    output.seek(0)
+
+    return send_file(
+        io.BytesIO(output.getvalue().encode("utf-8-sig")),
+        mimetype="text/csv",
+        as_attachment=True,
+        download_name="import_errors.csv"
+    )

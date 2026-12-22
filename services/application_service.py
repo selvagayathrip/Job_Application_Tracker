@@ -52,6 +52,7 @@ class ApplicationService:
             status=ApplicationService._to_status(
                 data.get("status", "APPLIED")
             ),
+            applied_date=data.get("applied_date"),
             notes=data.get("notes"),
             interview_at=data.get("interview_at"),
             resume_path=data.get("resume_path"),
@@ -106,6 +107,9 @@ class ApplicationService:
 
         if "resume_path" in data:
             application.resume_path = data["resume_path"]
+
+        if "applied_date" in data:
+            application.applied_date = data["applied_date"]
 
         if "interview_at" in data:
             application.interview_at = data["interview_at"]
