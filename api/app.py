@@ -4,9 +4,10 @@ from dotenv import load_dotenv
 from flask_openapi3 import OpenAPI, Info
 from flask_migrate import Migrate
 from marshmallow import ValidationError
+from routes.analytics_routes import analytics_bp
 from extensions import db, jwt, cache, mail
 from models.job import TokenBlocklist
-from services.reminder_service import start_scheduler
+from api.services.reminder_service import start_scheduler
 from routes.application_routes import application_bp
 from routes.resume_routes import resume_bp
 from routes.auth_routes import auth_bp
@@ -86,6 +87,7 @@ def create_app(test_config=None):
     app.register_api(application_bp)
     app.register_api(email_bp)
     app.register_blueprint(resume_bp)
+    app.register_api(analytics_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(job_search_bp)
     @app.route("/")

@@ -3,8 +3,8 @@ from flask import jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 
 from models.job import User
-from services.application_service import ApplicationService
-from services.email_service import send_weekly_digest
+from api.services.application_service import ApplicationService
+from api.services.email_service import send_weekly_digest
 
 
 email_bp = APIBlueprint(

@@ -1,4 +1,3 @@
-
 from api.app import app
 from extensions import db
 from models.job import User, JobApplication

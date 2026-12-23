@@ -1,7 +1,5 @@
-
 from flask import Blueprint, request, jsonify
 from datetime import datetime, timezone
-
 from flask_jwt_extended import (
     create_access_token,
     create_refresh_token,
@@ -10,19 +8,13 @@ from flask_jwt_extended import (
     get_jwt,
     decode_token
 )
-
 from werkzeug.security import (
     generate_password_hash,
     check_password_hash
 )
-
 from models.job import User, TokenBlocklist
 from extensions import db
-
-
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
-
-
 # REGISTER
 @auth_bp.route("/register", methods=["POST"])
 def register():

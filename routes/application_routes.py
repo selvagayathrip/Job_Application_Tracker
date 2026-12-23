@@ -6,7 +6,7 @@ import io
 import csv
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from marshmallow import ValidationError
-from services.application_service import ApplicationService
+from api.services.application_service import ApplicationService
 from exceptions.application_exceptions import (
     ApplicationNotFound,
     DuplicateApplication
