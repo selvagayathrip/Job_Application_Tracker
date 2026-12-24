@@ -7,10 +7,12 @@ from marshmallow import ValidationError
 from routes.analytics_routes import analytics_bp
 from extensions import db, jwt, cache, mail
 from models.job import TokenBlocklist
+from models.job import User, JobApplication
 from api.services.reminder_service import start_scheduler
 from routes.application_routes import application_bp
 from routes.resume_routes import resume_bp
 from routes.auth_routes import auth_bp
+from routes.admin_routes import admin_bp
 from routes.job_search_routes import job_search_bp
 from routes.email_routes import email_bp
 from utils.error_handler import error_response
@@ -87,6 +89,7 @@ def create_app(test_config=None):
     app.register_api(application_bp)
     app.register_api(email_bp)
     app.register_blueprint(resume_bp)
+    app.register_api(admin_bp)
     app.register_api(analytics_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(job_search_bp)
