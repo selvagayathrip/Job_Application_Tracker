@@ -1,5 +1,7 @@
 
 import math
+import os
+import logging
 from datetime import datetime, timedelta
 
 from extensions import db
@@ -8,6 +10,11 @@ from exceptions.application_exceptions import (
     ApplicationNotFound,
     DuplicateApplication
 )
+from api.services.slack_service import send_slack_notification
+from api.services.webhook_service import send_webhook
+
+
+logger = logging.getLogger(__name__)
 
 
 class ApplicationService:
@@ -86,6 +93,8 @@ class ApplicationService:
             application_id, user_id
         )
 
+        old_status = application.status
+
         company = data.get("company", application.company)
         role = data.get("role", application.role)
 
@@ -124,6 +133,42 @@ class ApplicationService:
                 application.reminder_sent = False
 
         db.session.commit()
+
+        # Send webhook whenever application status changes
+        if old_status != application.status:
+            webhook_url = os.getenv("WEBHOOK_URL")
+
+            if webhook_url:
+                payload = {
+                    "event": "application.status_changed",
+                    "application_id": application.id,
+                    "company": application.company,
+                    "role": application.role,
+                    "old_status": old_status.value,
+                    "status": application.status.value,
+                    "user_id": application.user_id
+                }
+
+                try:
+                    send_webhook(webhook_url, payload)
+                    logger.info("Webhook sent successfully")
+                except Exception:
+                    logger.exception("Webhook delivery failed")
+
+        # Send Slack notification when status changes to OFFER
+        if (
+            old_status != ApplicationStatus.OFFER
+            and application.status == ApplicationStatus.OFFER
+        ):
+            message = (
+                "New Job Offer!\n"
+                f"Company: {application.company}\n"
+                f"Role: {application.role}\n"
+                "Status: OFFER"
+            )
+
+            send_slack_notification(message)
+
         return application
 
     @staticmethod
