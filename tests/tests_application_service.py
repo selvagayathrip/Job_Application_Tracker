@@ -1,7 +1,7 @@
 from tests.factories import UserFactory, ApplicationFactory
 from extensions import db
 from models.job import User, JobApplication, ApplicationStatus
-from services.application_service import ApplicationService
+from api.services.application_service import ApplicationService
 from exceptions.application_exceptions import (
     ApplicationNotFound,
     DuplicateApplication

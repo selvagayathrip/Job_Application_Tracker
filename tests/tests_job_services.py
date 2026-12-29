@@ -2,7 +2,7 @@ from datetime import date
 
 from tests.factories import UserFactory
 from models.job import JobApplication, ApplicationStatus
-from services.job_services import (
+from api.services.job_services import (
     add_job,
     get_all_jobs,
     get_jobs_by_status,
