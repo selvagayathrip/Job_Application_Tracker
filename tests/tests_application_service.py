@@ -297,3 +297,4 @@ def test_keep_role(test_app):
             {"company": "Accenture"}
         )
         assert updated.role == "Python Developer"
+

@@ -61,9 +61,11 @@ class JobApplication(db.Model):
     )
     interview_at = db.Column(db.DateTime, nullable=True)
     reminder_sent = db.Column(db.Boolean, default=False, nullable=False)
+    stale_alert_sent = db.Column(db.Boolean, default=False, nullable=False)
     notes = db.Column(db.Text)
     resume_path = db.Column(db.String(255), nullable=True)
-
+    resume_text = db.Column(db.Text, nullable=True)
+    extracted_skills = db.Column(db.JSON, nullable=True)
     user_id = db.Column(
         db.Integer,
         db.ForeignKey("users.id"),

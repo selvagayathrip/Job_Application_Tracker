@@ -51,3 +51,27 @@ def send_interview_reminder(user, application):
     except Exception:
         logger.exception("Failed to send interview reminder")
         return False
+def send_stale_application_alert(user, application):
+    try:
+        html_content = render_template(
+            "emails/stale_application.html",
+            username=user.email,
+            company=application.company,
+            role=application.role,
+            status=application.status.value
+        )
+
+        message = Message(
+            subject="Stale Application Alert - Job Tracker",
+            recipients=[user.email],
+            html=html_content
+        )
+
+        mail.send(message)
+
+        logger.info("Stale application alert sent to %s", user.email)
+        return True
+
+    except Exception:
+        logger.exception("Failed to send stale application alert")
+        return False

@@ -69,12 +69,20 @@ def upload_resume(application_id):
     file.save(file_path)
 
     application.resume_path = filename
+    application.resume_text = None
+    application.extracted_skills = None
     db.session.commit()
+
+    # Trigger Celery background task
+    from tasks import parse_resume_task
+    task = parse_resume_task.delay(application.id)
 
     return jsonify({
         "message": "Resume uploaded successfully",
         "application_id": application_id,
-        "resume_path": filename
+        "resume_path": filename,
+        "task_id": task.id,
+        "parsing_status": "QUEUED"
     }), 201
 
 
@@ -117,39 +125,16 @@ def extract_resume(application_id):
     if not application or not application.resume_path:
         return jsonify({"error": "Resume not found"}), 404
 
-    file_path = os.path.join(
-        current_app.config["UPLOAD_FOLDER"],
-        application.resume_path
-    )
-
-    reader = PdfReader(file_path)
-
-    text = ""
-
-    for page in reader.pages:
-        text += page.extract_text() or ""
-
-    skills_list = [
-        "Python",
-        "Java",
-        "Flask",
-        "Django",
-        "SQL",
-        "PostgreSQL",
-        "HTML",
-        "CSS",
-        "JavaScript",
-        "React"
-    ]
-
-    extracted_skills = []
-
-    for skill in skills_list:
-        if skill.lower() in text.lower():
-            extracted_skills.append(skill)
+    # Return already parsed data from database
+    if application.resume_text is not None:
+        return jsonify({
+            "application_id": application_id,
+            "resume_text": application.resume_text,
+            "extracted_skills": application.extracted_skills or []
+        }), 200
 
     return jsonify({
         "application_id": application_id,
-        "resume_text": text,
-        "extracted_skills": extracted_skills
-    }), 200
+        "message": "Resume parsing is still pending",
+        "extracted_skills": []
+    }), 202

@@ -1,3 +1,4 @@
+
 from extensions import db
 from datetime import date, datetime
 from enum import Enum
@@ -62,9 +63,11 @@ class JobApplication(db.Model):
 
     interview_at = db.Column(db.DateTime, nullable=True)
     reminder_sent = db.Column(db.Boolean, default=False, nullable=False)
+    stale_alert_sent = db.Column(db.Boolean, default=False, nullable=False)
     notes = db.Column(db.Text)
-
     resume_path = db.Column(db.String(255), nullable=True)
+    resume_text = db.Column(db.Text, nullable=True)
+    extracted_skills = db.Column(db.JSON, nullable=True)
 
     user_id = db.Column(
         db.Integer,
@@ -93,3 +96,22 @@ class TokenBlocklist(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     jti = db.Column(db.String(36), unique=True, nullable=False)
     created_at = db.Column(db.DateTime, nullable=False)
+
+
+class AuditLog(db.Model):
+    __tablename__ = "audit_logs"
+
+    id = db.Column(db.Integer, primary_key=True)
+    admin_id = db.Column(db.Integer, nullable=False)
+    target_user_id = db.Column(db.Integer, nullable=True)
+    action = db.Column(db.String(100), nullable=False)
+    details = db.Column(db.Text, nullable=True)
+
+    created_at = db.Column(
+        db.DateTime,
+        default=datetime.utcnow,
+        nullable=False
+    )
+
+    def __repr__(self):
+        return f"<AuditLog {self.action}>"
