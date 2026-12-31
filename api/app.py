@@ -13,7 +13,8 @@ from flask_jwt_extended import get_jwt_identity, verify_jwt_in_request
 from extensions import db, jwt, cache, mail
 from models.job import TokenBlocklist
 from api.services.reminder_service import start_scheduler
-from routes.application_routes import application_bp
+from routes.application_v1_routes import application_v1_bp
+from routes.application_v2_routes import application_v2_bp
 from routes.resume_routes import resume_bp
 from routes.auth_routes import auth_bp
 from routes.admin_routes import admin_bp
@@ -108,7 +109,8 @@ def create_app(test_config=None):
             jti=jwt_payload["jti"]
         ).first()
         return token is not None
-    app.register_api(application_bp)
+    app.register_api(application_v1_bp)
+    app.register_api(application_v2_bp)
     app.register_api(email_bp)
     app.register_blueprint(resume_bp)
     app.register_api(admin_bp)
